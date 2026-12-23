@@ -1,0 +1,44 @@
+name: ci
+on:
+  push:
+    branches: [main]
+    paths: ['app/**', '.github/workflows/**']
+permissions:
+  id-token: write
+  contents: write
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install -r app/requirements.txt && cd app && python -m pytest
+      - run: docker build -t devops-app:test app
+
+  deploy:
+    needs: test
+    if: vars.AWS_ROLE_ARN != ''   # skipped until AWS is set up
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ap-south-1
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+      - name: Build, scan, push
+        env:
+          IMAGE: ${{ steps.ecr.outputs.registry }}/devops-app:${{ github.sha }}
+        run: |
+          docker build -t $IMAGE app
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.69.3 image --exit-code 1 --severity CRITICAL --ignore-unfixed $IMAGE
+          docker push $IMAGE
+          sed -i "s|image: .*|image: $IMAGE|" k8s/app.yaml
+      - name: Commit new image tag
+        run: |
+          git config user.name ci-bot
+          git config user.email ci-bot@users.noreply.github.com
+          git commit -am "deploy ${{ github.sha }}"
+          git push

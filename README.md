@@ -1,4 +1,6 @@
-# Automated CI/CD Pipeline with GitOps on AWS EKS
+# CI Pipeline and Kubernetes Deployment for a FastAPI App
+
+Done: FastAPI, Docker, GitHub Actions, local Kubernetes. Planned: AWS, Terraform, Argo CD, monitoring.
 
 Do one step at a time. Steps 1-5 need no AWS account.
 
